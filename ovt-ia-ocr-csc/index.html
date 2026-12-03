@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>OCR CSC — visor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* ---- Tema: el mismo de los demás visores (E3). ---- */
+    :root {
+      --bg: #060a13; --panel: rgba(15, 23, 42, .72); --panel-solid: #0e1628; --panel-2: rgba(30, 41, 59, .55);
+      --line: rgba(148, 163, 184, .14); --line-strong: rgba(148, 163, 184, .26);
+      --text: #e2e8f0; --text-strong: #f8fafc; --muted: #8b9bb4;
+      --accent: #22d3ee; --accent-2: #8b5cf6; --accent-soft: rgba(34, 211, 238, .12);
+      --ok: #34d399; --warn: #fbbf24; --no: #f87171; --s3: #f472b6; --s4: #fb923c;
+      --grad: linear-gradient(90deg, var(--accent), var(--accent-2));
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --radius: 12px;
+      font-family: "Inter", system-ui, -apple-system, sans-serif; color: var(--text); color-scheme: dark;
+    }
+    * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+    html { background: var(--bg); }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text);
+      background:
+        radial-gradient(900px 500px at 85% -10%, rgba(139, 92, 246, .16), transparent 60%),
+        radial-gradient(800px 500px at -10% 110%, rgba(34, 211, 238, .10), transparent 60%),
+        linear-gradient(rgba(148, 163, 184, .045) 1px, transparent 1px) 0 0 / 32px 32px,
+        linear-gradient(90deg, rgba(148, 163, 184, .045) 1px, transparent 1px) 0 0 / 32px 32px,
+        var(--bg);
+      background-attachment: fixed; -webkit-font-smoothing: antialiased;
+    }
+    body.in { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+    [hidden] { display: none !important; }
+    ::selection { background: rgba(34, 211, 238, .3); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    /* ---- Barra lateral ---- */
+    body > aside {
+      background: linear-gradient(180deg, rgba(10, 16, 32, .92), rgba(6, 10, 19, .96));
+      border-right: 1px solid var(--line); backdrop-filter: blur(12px);
+      padding: 1.1rem .9rem; overflow-y: auto; position: sticky; top: 0; height: 100vh; box-sizing: border-box;
+      align-self: start; overscroll-behavior: contain;
+    }
+    body > aside a {
+      color: var(--muted); text-decoration: none; display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+      padding: .5rem .65rem; border-radius: 8px; font-size: .86rem;
+      border: 1px solid transparent; transition: background .15s, color .15s, border-color .15s;
+    }
+    body > aside a:hover { background: var(--panel-2); color: var(--text-strong); }
+    body > aside a.active { background: var(--accent-soft); color: var(--text-strong); border-color: rgba(34, 211, 238, .35); box-shadow: inset 3px 0 0 var(--accent); }
+    .nav { margin: 0 0 1rem; padding: 0 0 1rem; border-bottom: 1px solid var(--line); display: grid; gap: .15rem; }
+    .nav h2, .nav h3 {
+      margin: 0 0 .6rem; padding: 0 .35rem; font-size: .76rem; font-weight: 600; font-family: var(--mono);
+      letter-spacing: .14em; text-transform: uppercase; display: flex; align-items: center; gap: .55rem; color: var(--text-strong);
+    }
+    .nav h2::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent), 0 0 2px var(--accent); }
+    .nav h3 { margin: .9rem 0 .3rem; font-size: .64rem; color: var(--muted); letter-spacing: .12em; }
+    .badge {
+      font-family: var(--mono); font-size: .64rem; color: var(--accent); background: rgba(34, 211, 238, .08);
+      border: 1px solid rgba(34, 211, 238, .22); padding: .08rem .4rem; border-radius: 99px; white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .badge.ok { color: var(--ok); background: rgba(52, 211, 153, .08); border-color: rgba(52, 211, 153, .25); }
+    .badge.warn { color: var(--warn); background: rgba(251, 191, 36, .08); border-color: rgba(251, 191, 36, .25); }
+    .badge.no { color: var(--no); background: rgba(248, 113, 113, .08); border-color: rgba(248, 113, 113, .25); }
+    .side-note { font-size: .74rem; color: var(--muted); line-height: 1.5; padding: 0 .4rem; }
+    .out { color: var(--muted); font-family: var(--mono); font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; margin: .9rem .4rem 0; }
+    .out:hover { color: var(--no); }
+
+    /* ---- Contenido ---- */
+    main { padding: 1.6rem 2rem 3rem; min-width: 0; }
+    main h1, main h2 { color: var(--text-strong); letter-spacing: -.01em; }
+    .estado { font-family: var(--mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+    .resumen {
+      position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 1.1rem 1.3rem; margin: 0 0 1.2rem; backdrop-filter: blur(10px); overflow: hidden;
+    }
+    .resumen::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--grad); opacity: .85; }
+    .resumen h1 { margin: .2rem 0 .5rem; font-size: 1.3rem; font-weight: 600; }
+    .resumen h2 { margin: 0 0 .6rem; font-size: 1.02rem; font-weight: 600; }
+    .resumen p { margin: .35rem 0; line-height: 1.55; font-size: .9rem; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; margin: .8rem 0 .2rem; }
+    .kpi { background: linear-gradient(180deg, rgba(30, 41, 59, .6), rgba(15, 23, 42, .6)); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .85rem; }
+    .kpi b { display: block; font-family: var(--mono); font-size: 1.25rem; font-weight: 600; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+    .kpi b.ok { color: var(--ok); text-shadow: 0 0 14px rgba(52, 211, 153, .35); }
+    .kpi b.warn { color: var(--warn); } .kpi b.no { color: var(--no); }
+    .kpi span { font-size: .74rem; color: var(--muted); }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    ul.lista { margin: .2rem 0 0; padding-left: 1.1rem; } ul.lista li { margin: .35rem 0; line-height: 1.5; font-size: .9rem; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { border-bottom: 1px solid var(--line); text-align: left; padding: .5rem .5rem; vertical-align: top; }
+    th { color: var(--muted); font-size: .68rem; font-weight: 600; font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    td { font-size: .86rem; }
+    td.num, th.num { text-align: right; }
+    .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); } .no { color: var(--no); font-weight: 600; }
+    .muted { color: var(--muted); } .small { font-size: .78rem; }
+    .win { color: var(--ok); font-weight: 700; }
+    code { font-family: var(--mono); font-size: .85em; color: var(--accent); background: rgba(34, 211, 238, .08); border: 1px solid rgba(34, 211, 238, .16); padding: .06rem .32rem; border-radius: 5px; }
+    .pill { display: inline-block; font-family: var(--mono); font-size: .68rem; padding: .05rem .4rem; border-radius: 99px; border: 1px solid var(--line-strong); color: var(--text); margin: 1px 2px 1px 0; white-space: nowrap; }
+    .pill.no { color: var(--no); border-color: rgba(248, 113, 113, .35); }
+    .meta { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; font-size: .8rem; color: var(--muted); margin: .5rem 0; }
+    .meta b { color: var(--text-strong); font-weight: 500; }
+    .note { background: rgba(2, 6, 15, .55); border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 8px; padding: .6rem .8rem; font-size: .86rem; line-height: 1.5; }
+    .note.warn { border-left-color: var(--warn); color: var(--text); }
+    svg { width: 100%; height: auto; display: block; }
+    svg text { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+    .legend { display: flex; gap: 14px; font-size: .74rem; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+    .pick { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; font-size: .86rem; margin-bottom: .6rem; }
+    select { padding: .45rem .6rem; border: 1px solid var(--line-strong); border-radius: 8px; background: rgba(2, 6, 15, .75); color: var(--text-strong); font: inherit; font-size: .84rem; }
+
+    /* ---- Lista + detalle lado a lado ---- */
+    .lote-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1rem; align-items: start; }
+    .tabla-wrap { max-height: calc(100vh - 2rem); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); backdrop-filter: blur(10px); position: sticky; top: 1rem; }
+    .tabla-wrap thead th { position: sticky; top: 0; background: var(--panel-solid); z-index: 1; border-bottom-color: var(--line-strong); }
+    .tabla-wrap tbody tr { cursor: pointer; transition: background .12s; }
+    .tabla-wrap tbody tr:hover { background: rgba(34, 211, 238, .05); }
+    .tabla-wrap tbody tr.active { background: rgba(34, 211, 238, .12); box-shadow: inset 3px 0 0 var(--accent); }
+    .tabla-wrap td { white-space: nowrap; }
+    .tabla-wrap .pill { font-size: .62rem; padding: .03rem .32rem; }
+    .tabla-wrap td.doc { white-space: nowrap; font-family: var(--mono); font-size: .76rem; }
+    .tabla-wrap td.doc .nom { display: inline-block; max-width: 135px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+    .tabla-wrap td.doc .badge { margin-left: .3rem; }
+    .captura { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); backdrop-filter: blur(10px); padding: .95rem 1.1rem 1.1rem; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+    .captura h2 { margin: 0 0 .3rem; font-size: 1rem; color: var(--text-strong); word-break: break-all; }
+    .captura td.txt { word-break: break-word; }
+    .captura td.chg { color: var(--accent); }
+    .vista-img { margin: .6rem 0; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-height: 34vh; overflow: auto; cursor: zoom-in; }
+    .vista-img.full { max-height: none; cursor: zoom-out; }
+    .vista-img img { width: 100%; display: block; }
+    .tabs { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0; align-items: center; }
+    .tabs .lbl { font-family: var(--mono); font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-right: .2rem; }
+    .tabs button { padding: .3rem .65rem; font: inherit; font-size: .76rem; border-radius: 7px; cursor: pointer; background: rgba(2, 6, 15, .6); color: var(--text); border: 1px solid var(--line-strong); }
+    .tabs button:hover { border-color: var(--accent); }
+    .tabs button.on { background: var(--accent-soft); color: var(--text-strong); border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+    pre.json { margin: 0; padding: .8rem; background: rgba(2, 6, 15, .7); border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 8px; font: .76rem/1.5 var(--mono); color: #a5f3fc; overflow: auto; white-space: pre; }
+    .alerta { background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); border-radius: 8px; padding: .5rem .75rem; font-size: .82rem; margin: .5rem 0; }
+    .alerta.no { background: rgba(248, 113, 113, .08); border-color: rgba(248, 113, 113, .3); font-weight: 400; }
+
+    /* ---- Login ---- */
+    .login { min-height: 100vh; display: grid; place-items: center; padding: 1rem; box-sizing: border-box; }
+    .card {
+      position: relative; background: rgba(10, 16, 32, .82); backdrop-filter: blur(16px); border: 1px solid var(--line-strong); border-radius: 16px;
+      padding: 2rem 1.9rem 1.6rem; width: min(400px, 100%); box-sizing: border-box;
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, .06), 0 30px 80px -20px rgba(0, 0, 0, .7), 0 0 60px -20px rgba(34, 211, 238, .25);
+    }
+    .card::before { content: ""; position: absolute; inset: -1px -1px auto; height: 2px; border-radius: 16px 16px 0 0; background: var(--grad); }
+    .card .brand { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.3rem; font-family: var(--mono); font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+    .card .brand i { width: 30px; height: 30px; border-radius: 8px; background: var(--grad); display: grid; place-items: center; box-shadow: 0 0 18px rgba(34, 211, 238, .45); }
+    .card .brand i::after { content: ""; width: 10px; height: 10px; border: 2px solid #060a13; border-radius: 3px; }
+    .card h1 { color: var(--text-strong); margin: 0 0 .4rem; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }
+    .card .sub { color: var(--muted); font-size: .86rem; line-height: 1.5; margin: 0 0 .4rem; }
+    .card label { display: block; font-family: var(--mono); font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 1rem 0 .35rem; }
+    .card input { width: 100%; box-sizing: border-box; padding: .7rem .8rem; font: inherit; font-size: .92rem; border-radius: 9px; border: 1px solid var(--line-strong); background: rgba(2, 6, 15, .75); color: var(--text-strong); }
+    .card input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(34, 211, 238, .18); }
+    .card button { margin-top: 1.35rem; width: 100%; padding: .75rem; border: 0; border-radius: 9px; background: var(--grad); color: #04121a; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; box-shadow: 0 8px 24px -8px rgba(34, 211, 238, .6); }
+    .card button:disabled { filter: grayscale(.6); cursor: wait; }
+    .card .foot { display: flex; align-items: center; gap: .45rem; margin: 1.2rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); font-family: var(--mono); font-size: .66rem; letter-spacing: .06em; color: var(--muted); }
+    .card .foot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .err { color: var(--no); font-size: .84rem; min-height: 1.2em; margin: .6rem 0 0; }
+
+    @media (max-width: 1100px) { .lote-grid { grid-template-columns: 1fr; } .tabla-wrap, .captura { position: static; max-height: 60vh; } }
+    @media (max-width: 900px) {
+      body.in { grid-template-columns: 1fr; }
+      body > aside { position: static; height: auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+      main { padding: 1.2rem 1rem 2rem; }
+      .cols { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div id="gate" class="login">
+    <form class="card" id="form" autocomplete="on">
+      <div class="brand"><i></i>OCR CSC · Visor de resultados</div>
+      <h1>Acceso seguro</h1>
+      <p class="sub">Facturas, OC, cuentas de cobro, cédulas y RUT · dimensionamiento de hardware. Los datos se descifran en tu navegador.</p>
+      <label for="user">Usuario</label>
+      <input id="user" name="user" autocomplete="username" required>
+      <label for="pass">Contraseña</label>
+      <input id="pass" name="pass" type="password" autocomplete="current-password" required>
+      <button type="submit" id="go">Entrar</button>
+      <p class="err" id="err"></p>
+      <p class="foot">AES-256-GCM · PBKDF2-SHA256 · descifrado local</p>
+    </form>
+  </div>
+  <aside id="aside" hidden>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-note" id="side-note"></div>
+    <p class="out" id="out">Cerrar sesión</p>
+  </aside>
+  <main id="main" hidden></main>
+
+<script>
+(() => {
+  "use strict";
+  let vault = null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (v, d = 1) => (v == null ? "—" : Number(v).toLocaleString("es-CO", { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const ent = (v) => (v == null ? "—" : Math.round(v).toLocaleString("es-CO"));
+  const pct = (v, d = 1) => (v == null ? "—" : fmt(v * 100, d) + " %");
+  const sec = (v) => (v == null ? "—" : fmt(v, 2) + " s");
+  const clsPrec = (v) => (v == null ? "" : v >= 0.98 ? "ok" : v >= 0.93 ? "warn" : "no");
+  const TIPOS = { factura: "Factura", oc: "Orden de compra", cuenta_cobro: "Cuenta de cobro", cedula: "Cédula", rut: "RUT" };
+  const ETAPAS = [["ingesta", "Ingesta", "--s4"], ["codigo", "Código PDF417", "--s3"], ["ocr", "OCR", "--accent-2"], ["llm", "LLM", "--accent"]];
+
+  // ---------- descifrado (igual en todos los visores)
+  function b64(s) { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; }
+  async function unlock(user, pass) {
+    const wrap = await fetch("data/vault.json", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error("no está vault.json"); return r.json(); });
+    const enc = new TextEncoder();
+    const material = await crypto.subtle.importKey("raw", enc.encode(user + "\0" + pass), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(wrap.s), iterations: wrap.iter, hash: "SHA-256" }, material, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(wrap.iv) }, key, b64(wrap.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+
+  // ---------- páginas (una por prueba, como el visor de E3)
+  let PAGES = [];
+  function armarPaginas() {
+    PAGES = [{ key: "resumen", label: "Resumen" }, { key: "comparar", label: "Comparar A / B" }];
+    vault.corridas.forEach((r, i) => PAGES.push({ key: "s" + (i + 1), grupo: "Pruebas · sintéticos", label: r.titulo, run: r, real: false,
+      badge: `<span class="badge ${clsPrec(r.precision.precision_campos_global)}">${pct(r.precision.precision_campos_global)}</span>` }));
+    (vault.reales || []).forEach((r, i) => PAGES.push({ key: "r" + (i + 1), grupo: "Pruebas · documentos reales", label: r.titulo, run: r, real: true,
+      badge: r.precision ? `<span class="badge ${clsPrec(r.precision.precision_campos_global)}">${pct(r.precision.precision_campos_global)}</span>`
+                         : `<span class="badge">${Object.keys(r.documentos).length} docs</span>` }));
+    PAGES.push({ key: "notas", grupo: "Notas", label: "Muestra real y pendientes" });
+  }
+  function renderNav(active) {
+    let html = "<h2>OCR CSC</h2>", grupo = null;
+    for (const p of PAGES) {
+      if (p.grupo && p.grupo !== grupo) { html += `<h3>${esc(p.grupo)}</h3>`; grupo = p.grupo; }
+      html += `<a href="#${p.key}" class="${p.key === active ? "active" : ""}"><span>${esc(p.label)}</span>${p.badge || ""}</a>`;
+    }
+    $("nav").innerHTML = html;
+    const conGold = (vault.reales || []).some((r) => r.precision);
+    $("side-note").textContent = "Generado " + vault.generado + ". Sintéticos: datos inventados con respuesta conocida. Reales: " +
+      (conGold ? "calificados contra un casi gold de Claude (sin revisar)" : "sin valor esperado todavía") +
+      (vault.reales_enmascarados ? "; cédulas y RUT de personas van enmascarados." : ".");
+  }
+
+  // ---------- métricas comunes
+  const techo = (r) => (r.latencia.global.segundos.media ? 3600 / r.latencia.global.segundos.media : null);
+  // Estimado anual con los mismos supuestos de la demanda: jornada × días hábiles × 12 meses, un solo flujo secuencial
+  const horasAnio = () => { const s = vault.demanda.supuestos; return s.horas_jornada * s.dias_habiles_mes * 12; };
+  // Mejor capacidad medida con pedidos en paralelo (solo corridas con capacidad.json, p. ej. el servidor)
+  const paralelo = (r) => (r.capacidad?.niveles || []).filter((n) => !n.errores).reduce((a, n) => (!a || n.docs_por_hora > a.docs_por_hora ? n : a), null);
+  const porHora = (r) => paralelo(r)?.docs_por_hora || techo(r);
+  const anual = (r) => (porHora(r) ? porHora(r) * horasAnio() : null);
+  const kpiAnual = (r) => { const d = vault.demanda.anios[0], v = anual(r), s = vault.demanda.supuestos, c = paralelo(r);
+    return kpi(v ? ent(v) : "—", `docs/año estimado (${c ? `${c.concurrencia} en paralelo, ` : ""}${s.horas_jornada} h × ${s.dias_habiles_mes} días × 12)` + (v ? ` · ${fmt(v / d.anual * 100, 0)} % de la demanda ${d.anio}` : ""), v ? (v >= d.anual ? "ok" : "no") : ""); };
+  function tablaCapacidad(r) {
+    const N = r.capacidad?.niveles; if (!N?.length) return "";
+    const pico = vault.demanda.anios[vault.demanda.anios.length - 1];
+    return `<section class="resumen"><h2>Capacidad con pedidos en paralelo</h2><div style="overflow:auto"><table><thead><tr><th class="num">En paralelo</th><th class="num">Docs/h</th><th class="num">× pico ${pico.anio}</th><th class="num">p50</th><th class="num">p95</th><th class="num">GPU %</th><th class="num">Errores</th></tr></thead><tbody>` +
+      N.map((n) => { const gpu = Object.values(n.recursos?.gpus || {})[0];
+        return `<tr><td class="num">${n.concurrencia}</td><td class="num"><b>${ent(n.docs_por_hora)}</b></td><td class="num ${n.docs_por_hora >= pico.docs_hora_pico ? "ok" : "no"}">${fmt(n.docs_por_hora / pico.docs_hora_pico)}×</td>
+          <td class="num">${sec(n.latencia?.p50)}</td><td class="num">${sec(n.latencia?.p95)}</td><td class="num">${gpu ? fmt(gpu.utilizacion_pct_media, 0) : "—"}</td><td class="num ${n.errores ? "no" : ""}">${n.errores}</td></tr>`; }).join("") +
+      `</tbody></table></div><p class="muted small">${N[0].documentos} documentos por nivel, repitiendo el lote. "× pico" compara contra ${ent(pico.docs_hora_pico)} docs/h, el pico proyectado de ${pico.anio}.</p></section>`;
+  }
+  const revision = (r) => {
+    const t = Object.values(r.latencia.por_tipo); const n = t.reduce((a, b) => a + b.segundos.n, 0);
+    return n ? t.reduce((a, b) => a + (b.revision_humana_pct || 0) * b.segundos.n / 100, 0) / n : null;
+  };
+  const modos = (r) => Object.entries(r.modo_imagen || {}).map(([k, v]) => `${k === "default" ? "resto" : TIPOS[k] || k}: ${v}`).join(" · ");
+  const kpi = (b, s, cls) => `<div class="kpi"><b class="${cls || ""}">${b}</b><span>${s}</span></div>`;
+
+  // ---------- resumen
+  function renderResumen() {
+    const d0 = vault.demanda.anios[0];
+    const mejor = vault.corridas.reduce((a, r) => (!a || r.precision.precision_campos_global > a.precision.precision_campos_global ? r : a), null);
+    const techos = vault.corridas.map(techo).filter((v) => v);
+    $("main").innerHTML = `
+      <section class="resumen"><div class="estado">Proyecto</div><h1>${esc(vault.proyecto)}</h1><p>${esc(vault.objetivo)}</p>
+        <div class="kpis">
+          ${kpi(ent(d0.anual), `documentos/año ${d0.anio}`)}
+          ${kpi(ent(d0.docs_hora_pico), `docs/hora en pico ${d0.anio}`)}
+          ${kpi(pct(d0.mezcla.cedula + d0.mezcla.rut, 0), "del volumen son cédula + RUT")}
+          ${kpi(mejor ? pct(mejor.precision.precision_campos_global) : "—", "mejor precisión" + (mejor ? ` · ${esc(mejor.titulo)}` : ""), "ok")}
+          ${kpi(techos.length ? `${ent(Math.min(...techos))}–${ent(Math.max(...techos))}` : "—", "docs/h techo secuencial")}
+          ${(() => { const a = vault.corridas.map(anual).filter((v) => v); return kpi(a.length ? `${ent(Math.min(...a))}–${ent(Math.max(...a))}` : "—", "docs/año estimado (mismos supuestos)"); })()}
+        </div></section>
+      <section class="resumen"><h2>Conclusiones</h2><ul class="lista">${vault.conclusiones.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></section>
+      <section class="resumen"><h2>Demanda vs techo medido</h2><div class="muted small" id="supuestos"></div>
+        <div class="cols" style="margin-top:.6rem"><div><table id="demanda"></table></div><div id="demchart"></div></div></section>
+      <section class="resumen"><h2>Pruebas con sintéticos</h2><div style="overflow:auto"><table>
+        <thead><tr><th>Prueba</th><th>Fecha</th><th>Modo imágenes</th><th class="num">Docs</th><th class="num">Precisión</th><th class="num">p50</th><th class="num">p95</th><th class="num">Techo docs/h</th><th class="num">En paralelo docs/h</th><th class="num">Docs/año est.</th><th class="num">Revisión</th></tr></thead>
+        <tbody>${vault.corridas.map((r, i) => `<tr style="cursor:pointer" data-go="s${i + 1}"><td>${esc(r.titulo)}</td><td class="muted">${esc(r.fecha.replace("_", " "))}</td>
+          <td class="small">${esc(modos(r))}</td><td class="num">${r.latencia.documentos}</td>
+          <td class="num ${clsPrec(r.precision.precision_campos_global)}">${pct(r.precision.precision_campos_global)}</td>
+          <td class="num">${sec(r.latencia.global.segundos.p50)}</td><td class="num">${sec(r.latencia.global.segundos.p95)}</td>
+          <td class="num">${ent(techo(r))}</td><td class="num">${paralelo(r) ? ent(paralelo(r).docs_por_hora) : "—"}</td><td class="num">${ent(anual(r))}</td><td class="num">${revision(r) == null ? "—" : fmt(revision(r)) + " %"}</td></tr>`).join("")}</tbody></table></div></section>`;
+    $("main").querySelectorAll("tr[data-go]").forEach((tr) => tr.addEventListener("click", () => { location.hash = tr.dataset.go; }));
+    renderDemanda();
+  }
+  function renderDemanda() {
+    const s = vault.demanda.supuestos, A = vault.demanda.anios;
+    $("supuestos").textContent = `Supuestos (a validar con el cliente): ${s.dias_habiles_mes} días hábiles/mes, jornada de ${s.horas_jornada} h, pico = ${s.factor_pico}× el promedio, crecimiento ${fmt(s.crecimiento_anual)}×/año desde ${A[0].anio}.`;
+    $("demanda").innerHTML = `<thead><tr><th>Año</th><th class="num">Docs/año</th><th class="num">Docs/h prom.</th><th class="num">Docs/h pico</th></tr></thead><tbody>` +
+      A.map((a, i) => `<tr><td>${a.anio}${i ? ' <span class="muted small">proy.</span>' : ""}</td><td class="num">${ent(a.anual)}</td><td class="num">${fmt(a.docs_hora_promedio)}</td><td class="num">${fmt(a.docs_hora_pico)}</td></tr>`).join("") +
+      `<tr><td colspan="4" class="muted small">Mezcla ${A[0].anio}: ` + Object.entries(A[0].mezcla).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${TIPOS[k] || k} ${pct(v)}`).join(" · ") + `</td></tr></tbody>`;
+    const W = 520, H = 230, P = { l: 48, r: 12, t: 12, b: 28 };
+    const techos = vault.corridas.map((r) => [r.titulo, techo(r)]).filter((t) => t[1]);
+    const yMax = Math.max(...A.map((a) => a.docs_hora_pico), ...techos.map((t) => t[1])) * 1.1;
+    const y = (v) => P.t + (H - P.t - P.b) * (1 - v / yMax);
+    const bw = (W - P.l - P.r) / A.length;
+    const colores = ["--ok", "--s4", "--s3", "--warn"];
+    let g = "";
+    for (let i = 0; i <= 4; i++) { const v = yMax * i / 4; g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(148,163,184,.14)"/><text x="${P.l - 6}" y="${y(v) + 4}" text-anchor="end">${ent(v)}</text>`; }
+    A.forEach((a, i) => {
+      const x = P.l + i * bw + bw * 0.2;
+      g += `<rect x="${x}" y="${y(a.docs_hora_pico)}" width="${bw * 0.6}" height="${y(0) - y(a.docs_hora_pico)}" rx="3" fill="var(--accent)" opacity=".75"><title>${a.anio}: ${fmt(a.docs_hora_pico)} docs/h en pico</title></rect>`;
+      g += `<text x="${x + bw * 0.3}" y="${H - 10}" text-anchor="middle">${a.anio}</text>`;
+    });
+    techos.forEach(([t, v], i) => { g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(${colores[i % 4]})" stroke-width="2" stroke-dasharray="6 4"><title>${esc(t)}: ${ent(v)} docs/h</title></line>`; });
+    $("demchart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pico de demanda por año contra techo secuencial">${g}</svg>
+      <div class="legend"><span><i style="background:var(--accent)"></i>docs/h en pico</span>` +
+      techos.map(([t, v], i) => `<span><i style="background:var(${colores[i % 4]})"></i>techo ${esc(t)} (${ent(v)})</span>`).join("") + `</div>`;
+  }
+
+  // ---------- comparar
+  function cell(a, b, f, higherBetter) {
+    if (a == null || b == null || a === b) return [`<td class="num">${f(a)}</td>`, `<td class="num">${f(b)}</td>`];
+    const aw = higherBetter ? a > b : a < b;
+    return [`<td class="num${aw ? " win" : ""}">${f(a)}</td>`, `<td class="num${aw ? "" : " win"}">${f(b)}</td>`];
+  }
+  const cmpSel = { a: null, b: null };
+  function renderComparar() {
+    const C = vault.corridas.concat((vault.reales || []).filter((r) => r.precision)), idr = (r) => r.bench + "/" + r.fecha;
+    if (!cmpSel.a) { const d = C.filter((r) => r.destacada); cmpSel.a = idr(d[0] || C[0]); cmpSel.b = idr(d[1] || C[1] || C[0]); }
+    const opts = (v) => C.map((r) => `<option value="${esc(idr(r))}"${idr(r) === v ? " selected" : ""}>${esc(r.titulo)} · ${esc(r.fecha)}</option>`).join("");
+    const A = C.find((r) => idr(r) === cmpSel.a), B = C.find((r) => idr(r) === cmpSel.b);
+    let html = "";
+    for (const t of Object.keys(A.precision.por_tipo).filter((t) => B.precision.por_tipo[t])) {
+      const pa = A.precision.por_tipo[t], pb = B.precision.por_tipo[t], la = A.latencia.por_tipo[t], lb = B.latencia.por_tipo[t];
+      const row = (label, va, vb, f, hb) => { const [x, y] = cell(va, vb, f, hb); return `<tr><td>${label}</td>${x}${y}</tr>`; };
+      const met = (l) => Object.entries(l.metodos || {}).map(([k, v]) => `<span class="pill">${esc(k)} ${v}</span>`).join("") || "—";
+      let rows = row("Precisión por campo", pa.precision_campos, pb.precision_campos, pct, true)
+        + row("Documentos 100 % correctos", pa.documentos_100, pb.documentos_100, (v) => pct(v, 0), true)
+        + row("Segundos p50", la.segundos.p50, lb.segundos.p50, sec, false)
+        + row("Segundos p95", la.segundos.p95, lb.segundos.p95, sec, false)
+        + row("Segundos de LLM (media)", la.etapas.llm?.media, lb.etapas.llm?.media, sec, false)
+        + row("Tokens de entrada (media)", la.tokens_entrada_media, lb.tokens_entrada_media, ent, false)
+        + row("Tokens de salida (media)", la.tokens_salida_media, lb.tokens_salida_media, ent, false)
+        + row("Revisión humana", la.revision_humana_pct, lb.revision_humana_pct, (v) => (v == null ? "—" : fmt(v) + " %"), false)
+        + `<tr><td>Camino que tomó</td><td class="num">${met(la)}</td><td class="num">${met(lb)}</td></tr>`;
+      rows += Object.keys(pa.por_campo).filter((c) => pa.por_campo[c] < 1 || (pb.por_campo[c] ?? 1) < 1)
+        .map((c) => row(`<span class="muted">campo</span> <code>${esc(c)}</code>`, pa.por_campo[c], pb.por_campo[c], (v) => pct(v, 0), true)).join("");
+      html += `<section class="resumen"><h2>${esc(TIPOS[t] || t)}</h2><div style="overflow:auto"><table>
+        <thead><tr><th></th><th class="num">A · ${esc(A.titulo)}</th><th class="num">B · ${esc(B.titulo)}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    }
+    $("main").innerHTML = `<section class="resumen"><div class="estado">Comparación</div><h1>Comparar dos pruebas</h1>
+      <div class="pick"><label>A <select id="selA">${opts(cmpSel.a)}</select></label><label>B <select id="selB">${opts(cmpSel.b)}</select></label></div>
+      <p class="muted small">En verde, el mejor de los dos. Se listan los campos que alguna de las dos no acertó siempre. Solo pruebas con sintéticos: los reales no tienen valor esperado.</p></section>${html}`;
+    $("selA").onchange = (e) => { cmpSel.a = e.target.value; renderComparar(); };
+    $("selB").onchange = (e) => { cmpSel.b = e.target.value; renderComparar(); };
+  }
+
+  // ---------- notas
+  function renderNotas() {
+    $("main").innerHTML = `
+      <section class="resumen"><div class="estado">Notas</div><h1>Muestra real y pendientes</h1></section>
+      <div class="cols">
+        <section class="resumen"><h2>Lo que mostró la muestra real</h2><ul class="lista">${vault.muestra_real.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></section>
+        <section class="resumen"><h2>Pendientes</h2><ul class="lista">${vault.pendientes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></section>
+      </div>
+      <section class="resumen"><h2>Cómo leer</h2><ul class="lista">
+        <li><b>Precisión por campo</b>: de todos los campos esperados, cuántos leyó bien. Se compara con la misma normalización de los dos lados (fechas, montos, NIT).</li>
+        <li><b>p50 / p95</b>: la mitad / el 95 % de los documentos tardó eso o menos.</li>
+        <li><b>Techo secuencial</b>: 3.600 s ÷ segundos medios por documento, procesando de a uno. La capacidad con concurrencia se mide aparte.</li>
+        <li><b>Revisión humana</b>: documentos que no pasaron las validaciones (DV del NIT, fechas, número de cédula) y los tiene que mirar una persona.</li>
+        <li><b>Camino</b>: <code>pdf417+tesseract</code> = el código de la cédula dio los datos exactos; <code>+vision</code> = escaló al modelo de visión porque falló una validación; <code>texto</code> = PDF digital; <code>directo</code> = el modo de la corrida sin carril especializado.</li>
+        <li><b>Documentos reales</b>: todavía sin valor esperado, así que no hay ✔/✘; "Leídos" cuenta los campos que vinieron con valor.${vault.reales_enmascarados ? " En cédulas y RUT de personas, números, nombres y fechas van enmascarados y sin imagen." : " Se publican completos (sin la imagen del documento)."}</li>
+      </ul></section>`;
+  }
+
+  // ---------- prueba (sintética o real): resumen + lista + detalle al lado
+  const docState = { page: null, archivo: null, rep: 0, vista: "comparar", zoom: false };
+  const valor = (o, campo) => campo.split(".").reduce((a, k) => (a && typeof a === "object" ? a[k] : undefined), o);
+  const mostrar = (v) => (v === undefined ? '<span class="muted">—</span>' : v === null || v === "" ? '<span class="muted">(vacío)</span>' : esc(typeof v === "object" ? JSON.stringify(v) : v));
+  const aciertosDe = (p) => { const a = Object.values(p.aciertos || {}); return [a.filter(Boolean).length, a.length]; };
+  const camino = (p) => (p.ok ? p.metodo || "directo" : "error");
+  function campos(o, pref = "") {  // rutas hoja: "emisor.nombre"; las listas cuentan como un campo
+    return Object.entries(o || {}).flatMap(([k, v]) => (v && typeof v === "object" && !Array.isArray(v) ? campos(v, pref + k + ".") : [pref + k]));
+  }
+  const leidos = (p) => {
+    const c = campos(p.normalizado);
+    return [c.filter((k) => { const v = valor(p.normalizado, k); return v != null && v !== "" && !(Array.isArray(v) && !v.length); }).length, c.length];
+  };
+
+  function barrasEtapas(r) {
+    const tipos = Object.entries(r.latencia.por_tipo);
+    const W = 560, fila = 32, P = { l: 96, r: 64, t: 4 }, H = P.t + tipos.length * fila + 4;
+    const total = (b) => ETAPAS.reduce((a, [k]) => a + (b.etapas?.[k]?.media || 0), 0);
+    const max = Math.max(...tipos.map(([, b]) => total(b)), 0.001);
+    const x = (v) => (W - P.l - P.r) * v / max;
+    let g = "";
+    tipos.forEach(([t, b], i) => {
+      let cx = P.l; const yy = P.t + i * fila;
+      g += `<text x="${P.l - 8}" y="${yy + 17}" text-anchor="end">${esc(TIPOS[t] || t)}</text>`;
+      for (const [k, label, col] of ETAPAS) {
+        const v = b.etapas?.[k]?.media; if (!v) continue;
+        g += `<rect x="${cx}" y="${yy + 5}" width="${Math.max(x(v), 1)}" height="18" fill="var(${col})"><title>${label}: ${fmt(v, 2)} s</title></rect>`;
+        cx += x(v);
+      }
+      g += `<text x="${cx + 6}" y="${yy + 17}">${fmt(total(b), 2)} s</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Segundos medios por etapa y tipo">${g}</svg>
+      <div class="legend">${ETAPAS.map(([, l, c]) => `<span><i style="background:var(${c})"></i>${l}</span>`).join("")}</div>`;
+  }
+
+  function renderPrueba(page) {
+    const r = page.run, real = page.real, s = r.sistema || {}, b = r.backend || {}, g = r.latencia.global.segundos;
+    if (docState.page !== page.key) Object.assign(docState, { page: page.key, archivo: Object.keys(r.documentos)[0] || null, rep: 0, vista: "comparar", zoom: false });
+    const prec = r.precision?.precision_campos_global;
+    $("main").innerHTML = `
+      <section class="resumen"><div class="estado">${real ? "Documentos reales" : "Sintéticos"} · ${esc(r.bench)} · ${esc(r.fecha)}</div>
+        <h1>${esc(r.titulo)}</h1><div class="note${real ? " warn" : ""}">${esc(r.nota || r.descripcion || "")}</div>
+        <div class="meta">
+          <span>Hardware <b>${s.gpu ? esc(s.gpu) + " · " : ""}${esc(s.chip)} · ${esc(s.nucleos)} núcleos · ${fmt(s.memoria_gb, 0)} GB</b>${r.hardware?.dedicado === false ? " (no dedicado)" : ""}</span>
+          <span>Modelos <b>${esc(b.modelo)} / ${esc(b.modelo_vision)}</b> · ${esc(b.cuantizacion)}</span>
+          <span>Modo imágenes <b>${esc(modos(r))}</b></span><span>Repeticiones <b>${esc(r.repeticiones)}</b></span>
+          <span>Código <b>${esc(s.commit)}${s.cambios_sin_commit ? " + cambios" : ""}</b></span>
+        </div>
+        <div class="kpis">
+          ${prec != null ? kpi(pct(prec), real ? "precisión vs casi gold (Claude)" : "precisión por campo", clsPrec(prec)) : ""}
+          ${real ? kpi(Object.keys(r.documentos).length, "documentos") + kpi(r.latencia.errores, "con error", r.latencia.errores ? "no" : "ok") : ""}
+          ${kpi(sec(g.p50), "p50 por documento")}${kpi(sec(g.p95), "p95 por documento")}
+          ${kpi(ent(techo(r)), "docs/h techo secuencial")}${paralelo(r) ? kpi(ent(paralelo(r).docs_por_hora), `docs/h con ${paralelo(r).concurrencia} en paralelo`, "ok") : ""}${kpiAnual(r)}
+          ${kpi(revision(r) == null ? "—" : fmt(revision(r)) + " %", "a revisión humana", revision(r) ? "warn" : "")}
+        </div></section>
+      <div class="cols">
+        <section class="resumen"><h2>Segundos medios por etapa</h2>${barrasEtapas(r)}</section>
+        <section class="resumen"><h2>Precisión por tipo</h2><div style="overflow:auto"><table><thead><tr><th>Tipo</th><th class="num">Docs</th>${r.precision ? '<th class="num">Precisión</th><th class="num">100 % ok</th>' : ""}<th class="num">p50</th><th>Camino</th></tr></thead><tbody>
+          ${Object.entries(r.latencia.por_tipo).map(([t, l]) => { const p = r.precision?.por_tipo?.[t];
+            return `<tr><td>${esc(TIPOS[t] || t)}</td><td class="num">${l.segundos.n}</td>${!r.precision ? "" : `<td class="num ${clsPrec(p?.precision_campos)}">${pct(p?.precision_campos)}</td><td class="num">${pct(p?.documentos_100, 0)}</td>`}
+              <td class="num">${sec(l.segundos.p50)}</td><td>${Object.entries(l.metodos || {}).map(([k, v]) => `<span class="pill">${esc(k)} ${v}</span>`).join("") || '<span class="muted">directo</span>'}</td></tr>`; }).join("")}
+        </tbody></table></div></section>
+      </div>
+      ${tablaCapacidad(r)}
+      <section class="resumen" style="margin-bottom:1rem"><h2>Documentos uno por uno</h2>
+        <p class="muted small" style="margin:0">Tocá un documento de la lista: a la derecha se ve qué leyó, normalizado${real ? "" : " y lo esperado"}. ${real
+          ? (r.precision ? "El valor esperado es un casi gold que armó Claude leyendo cada documento: está sin revisar, puede tener errores. \"Campos\" = correctos / esperados." : "Sin valor esperado todavía: no hay ✔/✘; \"Leídos\" son los campos que vinieron con valor.") + (vault.reales_enmascarados ? " Cédulas y RUT de personas van enmascarados y sin imagen." : "")
+          : `"Campos" va de la peor a la mejor de las ${esc(r.repeticiones)} repeticiones.`}</p></section>
+      <div class="lote-grid"><div class="tabla-wrap" id="doclist"></div><div class="captura" id="docview"></div></div>`;
+    renderDocList(page);
+  }
+
+  function renderDocList(page) {
+    const r = page.run, meta = page.real ? vault.documentos_reales : vault.documentos;
+    $("doclist").innerHTML = `<table><thead><tr><th>Documento</th><th>Camino</th><th class="num">Seg.</th><th class="num">${page.real && !r.precision ? "Leídos" : "Campos"}</th><th>Rev.</th></tr></thead><tbody>` +
+      Object.entries(r.documentos).map(([a, ps]) => {
+        const seg = ps.reduce((s, p) => s + (p.segundos || 0), 0) / ps.length;
+        let score, cls = "";
+        if (page.real && !ps.some((p) => p.aciertos)) { const [l, n] = ps[0].ok ? leidos(ps[0]) : [0, 0]; score = ps[0].ok ? `${l}/${n}` : "—"; cls = ps[0].ok ? "" : "no"; }
+        else {
+          const ac = ps.map(aciertosDe), mn = Math.min(...ac.map((x) => x[0])), mx = Math.max(...ac.map((x) => x[0])), n = ac[0][1];
+          score = `${mn === mx ? mn : mn + "–" + mx}/${n}`; cls = mn === n ? "ok" : mn >= n - 1 ? "warn" : "no";
+        }
+        const rev = ps.filter((p) => (p.alertas_detalle || []).length).length;
+        return `<tr class="${a === docState.archivo ? "active" : ""}" data-a="${esc(a)}"><td class="doc"><span class="nom" title="${esc(a)}">${esc(a)}</span>${meta[a]?.enmascarado ? ' <span class="badge warn">enmasc.</span>' : ""}</td>
+          <td>${[...new Set(ps.map(camino))].map((m) => `<span class="pill${m === "error" ? " no" : ""}">${esc(m)}</span>`).join("")}</td>
+          <td class="num">${fmt(seg, 1)}</td><td class="num ${cls}">${score}</td>
+          <td>${rev ? `<span class="warn">${rev}/${ps.length}</span>` : '<span class="muted">—</span>'}</td></tr>`;
+      }).join("") + `</tbody></table>`;
+    $("doclist").querySelectorAll("tbody tr").forEach((tr) => tr.addEventListener("click", () => {
+      docState.archivo = tr.dataset.a; docState.rep = 0; docState.zoom = false;
+      $("doclist").querySelectorAll("tbody tr").forEach((x) => x.classList.toggle("active", x === tr));
+      renderDoc(page);
+      if (window.matchMedia("(max-width: 1100px)").matches) $("docview").scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+    renderDoc(page);
+  }
+
+  function renderDoc(page) {
+    const r = page.run, meta = page.real ? vault.documentos_reales : vault.documentos;
+    const ps = r.documentos[docState.archivo];
+    if (!ps) { $("docview").innerHTML = '<p class="muted">Elegí un documento de la lista.</p>'; return; }
+    const d = meta[docState.archivo] || {}, p = ps[docState.rep] || ps[0];
+    const hayEsperado = !!d.esperado;
+    if (!hayEsperado && docState.vista === "esperado") docState.vista = "comparar";
+    const tabs = (lbl, items, cur, attr) => `<div class="tabs"><span class="lbl">${lbl}</span>` +
+      items.map(([k, t]) => `<button type="button" data-${attr}="${k}" class="${String(k) === String(cur) ? "on" : ""}">${t}</button>`).join("") + `</div>`;
+    let cuerpo;
+    if (!p.ok) cuerpo = `<div class="alerta no"><b>No se pudo procesar:</b> ${esc(p.error)}</div>`;
+    else if (docState.vista === "comparar") {
+      const lista = hayEsperado ? Object.keys(p.aciertos || {}) : campos(p.normalizado);
+      cuerpo = `<table><thead><tr><th>Campo</th><th>Cómo lo extrajo</th><th>Normalizado</th>${hayEsperado ? "<th>Esperado</th><th></th>" : ""}</tr></thead><tbody>` +
+        lista.map((c) => {
+          const ex = valor(p.extraido, c), no = valor(p.normalizado, c), cambio = JSON.stringify(ex) !== JSON.stringify(no);
+          return `<tr><td><code>${esc(c)}</code></td><td class="txt">${mostrar(ex)}</td><td class="txt${cambio ? " chg" : ""}">${mostrar(no)}</td>` +
+            (hayEsperado ? `<td class="txt">${mostrar(valor(d.esperado, c))}</td><td>${p.aciertos?.[c] ? '<span class="ok">✔</span>' : '<span class="no">✘</span>'}</td>` : "") + `</tr>`;
+        }).join("") + `</tbody></table><p class="muted small">En cian, lo que cambió al normalizar.${hayEsperado ? " ✔/✘ compara con la misma normalización de los dos lados." : ""}${p.aciertos_visor ? " La precisión oficial usa solo la repetición 1; esta se calificó igual para mostrarla acá." : ""}${d.enmascarado ? " Valores enmascarados: documento real con datos personales." : ""}</p>`;
+    } else {
+      const obj = { extraido: p.extraido, normalizado: p.normalizado, esperado: d.esperado }[docState.vista];
+      cuerpo = obj === undefined ? '<p class="muted">No hay este dato.</p>' : `<pre class="json">${esc(JSON.stringify(obj, null, 2))}</pre>`;
+    }
+    const alertas = p.alertas_detalle || [];
+    const vistas = [["comparar", "Comparación"], ["extraido", "JSON extraído"], ["normalizado", "JSON normalizado"]].concat(hayEsperado ? [["esperado", "JSON esperado"]] : []);
+    $("docview").innerHTML = `<div class="estado">${esc(TIPOS[d.tipo] || d.tipo)} · ${esc(r.titulo)}</div><h2>${esc(docState.archivo)}</h2>
+      ${ps.length > 1 ? tabs("Repetición", ps.map((x, i) => [i, `${x.repeticion ?? i + 1}${x.ok ? (hayEsperado ? ` · ${aciertosDe(x)[0]}/${aciertosDe(x)[1]}` : "") : " · error"}`]), docState.rep, "rep") : ""}
+      <div class="meta"><span>Camino <b>${esc(camino(p))}</b></span><span>Segundos <b>${sec(p.segundos)}</b></span>
+        <span>Etapas <b>${Object.entries(p.etapas || {}).map(([k, v]) => `${k} ${fmt(v, 2)}`).join(" · ") || "—"}</b></span>
+        <span>Tokens <b>${ent(p.tokens_entrada)} → ${ent(p.tokens_salida)}</b></span></div>
+      ${alertas.length ? `<div class="alerta"><b>Va a revisión humana:</b> ${alertas.map(esc).join(" · ")}</div>` : ""}
+      ${d.miniatura ? `<div class="vista-img${docState.zoom ? " full" : ""}" id="img" title="Clic para ${docState.zoom ? "achicar" : "ver completa"}"><img src="${d.miniatura}" alt="${esc(docState.archivo)}"></div>`
+        : `<p class="muted small">${d.enmascarado ? "Sin imagen: documento real con datos personales." : "Sin vista previa."}</p>`}
+      ${p.ok ? tabs("Ver", vistas, docState.vista, "vista") : ""}${cuerpo}
+      <p class="muted small">${page.real ? "Documento real." + (d.esperado ? ` Esperado: ${d.fuente_esperado === "claude" ? "casi gold de Claude" : "cargado a mano"}${d.revisado ? ", revisado" : ", SIN revisar"}.` : " Sin valor esperado.") + (d.nota ? " " + esc(d.nota) : "") : "Documento sintético: los datos son inventados."}</p>`;
+    $("docview").querySelectorAll("button[data-rep]").forEach((x) => x.addEventListener("click", () => { docState.rep = +x.dataset.rep; renderDoc(page); }));
+    $("docview").querySelectorAll("button[data-vista]").forEach((x) => x.addEventListener("click", () => { docState.vista = x.dataset.vista; renderDoc(page); }));
+    const img = $("img"); if (img) img.addEventListener("click", () => { docState.zoom = !docState.zoom; img.classList.toggle("full", docState.zoom); });
+    $("docview").scrollTop = 0;
+  }
+
+  // ---------- navegación
+  function go() {
+    const key = location.hash.slice(1) || "resumen";
+    const page = PAGES.find((p) => p.key === key) || PAGES[0];
+    renderNav(page.key);
+    if (page.key === "resumen") renderResumen();
+    else if (page.key === "comparar") renderComparar();
+    else if (page.key === "notas") renderNotas();
+    else renderPrueba(page);
+    window.scrollTo(0, 0);
+  }
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("err").textContent = ""; $("go").disabled = true; $("go").textContent = "Descifrando…";
+    try {
+      vault = await unlock($("user").value.trim(), $("pass").value);
+      armarPaginas();
+      $("gate").hidden = true; $("aside").hidden = false; $("main").hidden = false; document.body.classList.add("in");
+      window.addEventListener("hashchange", go);
+      go();
+    } catch (e) {
+      $("err").textContent = e.message === "no está vault.json" ? e.message : "Usuario o contraseña incorrectos.";
+    } finally {
+      $("go").disabled = false; $("go").textContent = "Entrar";
+    }
+  });
+  $("out").addEventListener("click", () => { vault = null; location.hash = ""; location.reload(); });
+})();
+</script>
+</body>
+</html>
